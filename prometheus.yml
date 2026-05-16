@@ -1,0 +1,13 @@
+# Глобальные настройки применяются ко всем job'ам если не переопределены
+global:
+  scrape_interval: 15s  # как часто Prometheus приходит за метриками (pull-модель: он сам забирает)
+
+scrape_configs:
+  # job_name — под этим именем метрики будут видны в Prometheus и Grafana
+  # например в PromQL: http_requests_total{job="auth-svc"}
+  - job_name: auth-svc
+    static_configs:
+      # otel-collector экспортирует метрики auth-svc в Prometheus формате на порту 8889.
+      # Prometheus скрейпит Collector, не приложение напрямую.
+      - targets: ["otel-collector:8889"]
+    metrics_path: /metrics

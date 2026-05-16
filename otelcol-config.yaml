@@ -1,0 +1,63 @@
+# OTEL Collector — посредник между приложением и бэкендами (Tempo, Prometheus и др.)
+# Приложение знает только про коллектор. Бэкенды меняются здесь, без правки Go кода.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        # коллектор слушает на всех интерфейсах контейнера
+        # Go-сервис шлёт сюда и трейсы и метрики: http://otel-collector:4318
+        endpoint: "0.0.0.0:4318"
+
+processors:
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+connectors:
+  # spanmetrics читает spans из traces pipeline и генерирует метрики.
+  # Работает как connector: одновременно exporter для traces и receiver для metrics.
+  spanmetrics:
+    histogram:
+      explicit:
+        # buckets покрывают диапазон от быстрых Redis/cache операций (1ms)
+        # до медленных DB транзакций (1000ms+)
+        buckets: [1ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1000ms, 2500ms]
+    dimensions:
+      # http.method + http.route — для HTTP спанов: GET /me, POST /login
+      - name: http.method
+      - name: http.route
+      # db.operation + db.sql.table — для pgx спанов: SELECT accounts, INSERT sessions
+      - name: db.operation
+      - name: db.sql.table
+    metrics_flush_interval: 15s  # как часто сбрасывать накопленные метрики
+
+exporters:
+  otlphttp/tempo:
+    endpoint: "http://tempo:4318"
+    tls:
+      insecure: true
+
+  # Prometheus exporter открывает /metrics на порту 8889.
+  # Prometheus скрейпит Collector, не приложение напрямую.
+  prometheus:
+    endpoint: "0.0.0.0:8889"
+
+service:
+  telemetry:
+    logs:
+      level: debug
+
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      # spanmetrics добавлен как exporter — он читает все spans
+      # и параллельно с Tempo генерирует из них метрики
+      exporters: [otlphttp/tempo, spanmetrics]
+    metrics:
+      # spanmetrics добавлен как receiver — метрики из spans попадают
+      # в тот же pipeline что и OTLP метрики от сервиса
+      receivers: [otlp, spanmetrics]
+      processors: [batch]
+      exporters: [prometheus]

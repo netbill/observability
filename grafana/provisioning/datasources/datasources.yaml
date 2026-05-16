@@ -1,0 +1,21 @@
+# Provisioning — Grafana автоматически подключает datasources при старте
+# Без этого файла пришлось бы руками добавлять через UI после каждого docker compose up
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+    uid: prometheus-main  # фиксированный uid — на него ссылается dashboard JSON
+
+  - name: Tempo
+    type: tempo
+    url: http://tempo:3200
+    uid: tempo-main
+
+  - name: Loki
+    type: loki
+    url: http://loki:3100
+    uid: loki-main

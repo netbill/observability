@@ -1,0 +1,26 @@
+# Tempo — хранилище трейсов от Grafana
+# Принимает spans от OTEL Collector, отдаёт их Grafana по запросу
+
+server:
+  # порт HTTP API — на него смотрит Grafana как datasource
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          # сюда OTEL Collector шлёт трейсы (внутри docker сети)
+          endpoint: "0.0.0.0:4318"
+
+storage:
+  trace:
+    # backend: local — хранит на диске контейнера, подходит для dev
+    # в проде: s3, gcs, azure — объектное хранилище
+    backend: local
+    local:
+      path: /var/tempo/traces  # сюда монтируем docker volume tempodata
+    wal:
+      # WAL (Write-Ahead Log) — буфер перед записью на диск
+      # если Tempo упадёт, spans не потеряются — восстановятся из WAL при рестарте
+      path: /var/tempo/wal
